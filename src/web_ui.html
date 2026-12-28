@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TwinDesk Web</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181c24;
+    --border: #282e3b;
+    --text: #eef1f6;
+    --muted: #8b95a7;
+    --accent: #3b82f6;
+    --accent-active: #2563eb;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top));
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--muted);
+    background: #11141a; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .dot.ok { background: var(--ok); }
+  nav {
+    display: flex; gap: 6px; padding: 8px 12px;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  nav button {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-size: 14px; font-weight: 600;
+  }
+  nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; }
+  .panel { display: none; flex: 1; flex-direction: column; gap: 10px; }
+  .panel.active { display: flex; }
+
+  /* Trackpad */
+  #pad {
+    flex: 1; min-height: 240px; border-radius: 16px;
+    background: linear-gradient(180deg, #1b202b, #141821);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 13px; text-align: center;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:active { background: #262d3b; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:active { background: var(--accent-active); }
+  .btn.sm { padding: 9px 10px; font-size: 13px; }
+  input[type="text"], textarea {
+    width: 100%; padding: 11px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font-size: 15px; outline: none;
+  }
+  textarea { min-height: 110px; resize: vertical; font-family: inherit; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .status { font-size: 13px; color: var(--muted); min-height: 18px; }
+  .file-list { display: flex; flex-direction: column; gap: 6px; }
+  .file-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 10px; background: #12161f; border: 1px solid var(--border);
+    text-decoration: none; color: var(--text); font-size: 14px;
+  }
+  .file-item span.size { color: var(--muted); font-size: 12px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TwinDesk Web</h1>
+  <div class="pill"><span id="wsDot" class="dot"></span><span id="wsText">Connecting…</span></div>
+</header>
+
+<nav>
+  <button class="active" data-tab="trackpad">Trackpad</button>
+  <button data-tab="clipboard">Clipboard</button>
+  <button data-tab="files">Files</button>
+  <button data-tab="mirror">Mirror</button>
+</nav>
+
+<main>
+  <!-- TAB 1: TRACKPAD & KEYBOARD -->
+  <section id="tab-trackpad" class="panel active">
+    <div id="pad">1-finger drag: Move &bull; Tap: Click<br>2-finger drag: Scroll &bull; 2-finger tap: Right Click</div>
+    <div class="row">
+      <button class="btn" id="btnLeft">Left Click</button>
+      <button class="btn" id="btnRight">Right Click</button>
+    </div>
+    <div class="row">
+      <input id="typeInput" type="text" placeholder="Type text to PC..." autocomplete="off" autocorrect="off">
+      <button class="btn primary" style="flex:0 0 84px" id="btnSendText">Send</button>
+    </div>
+    <div class="row">
+      <button class="btn sm" data-key="Escape">Esc</button>
+      <button class="btn sm" data-key="Backspace">Bksp</button>
+      <button class="btn sm" data-key="Enter">Enter</button>
+      <button class="btn sm" data-key="ArrowLeft">&larr;</button>
+      <button class="btn sm" data-key="ArrowUp">&uarr;</button>
+      <button class="btn sm" data-key="ArrowDown">&darr;</button>
+      <button class="btn sm" data-key="ArrowRight">&rarr;</button>
+    </div>
+  </section>
+
+  <!-- TAB 2: CLIPBOARD -->
+  <section id="tab-clipboard" class="panel">
+    <div class="card">
+      <div class="label">PC Clipboard</div>
+      <textarea id="pcClip" readonly placeholder="(empty)"></textarea>
+      <div class="row">
+        <button class="btn" id="btnRefreshClip">Refresh</button>
+        <button class="btn primary" id="btnCopyFromPc">Copy to iPhone</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Send to PC Clipboard</div>
+      <textarea id="sendClip" placeholder="Paste or type text here..."></textarea>
+      <button class="btn primary" id="btnSendClip">Send to PC</button>
+      <div class="status" id="clipStatus"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: FILES -->
+  <section id="tab-files" class="panel">
+    <div class="card">
+      <div class="label">Send Files to PC (Downloads\TwinDesk)</div>
+      <input id="fileInput" type="file" multiple>
+      <button class="btn primary" id="btnUpload">Upload Selected</button>
+      <div class="status" id="uploadStatus"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <div class="label">Files on PC</div>
+        <button class="btn sm" style="flex:0 0 auto" id="btnRefreshFiles">Refresh</button>
+      </div>
+      <div id="fileList" class="file-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: MIRROR TO PC -->
+  <section id="tab-mirror" class="panel">
+    <div class="card">
+      <div class="label">Stream Phone &rarr; Windows Floating Window</div>
+      <div class="row">
+        <button class="btn primary" id="btnShareScreen">Share Screen (Android)</button>
+        <button class="btn" id="btnShareCam">Share Camera</button>
+      </div>
+      <button class="btn" id="btnStopMirror" style="display:none; background:#dc2626; border-color:#dc2626; color:#fff;">Stop Mirroring</button>
+      <div class="status" id="mirrorStatus">Ready. Open "Phone Mirror" window on Windows PC.</div>
+      <video id="mirrorPreview" autoplay playsinline muted style="width:100%; max-height:260px; border-radius:10px; background:#000; display:none;"></video>
+      <div class="status" style="font-size:12px;">
+        Note: Android Chrome supports direct Screen Share. On iPhone Safari, use Camera here or AirPlay (Control Center &rarr; Screen Mirroring) for full screen.
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// Tabs
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'clipboard') refreshClip();
+    if (btn.dataset.tab === 'files') refreshFiles();
+  });
+});
+
+// WebSocket for low-latency KVM
+let ws = null;
+const wsDot = document.getElementById('wsDot');
+const wsText = document.getElementById('wsText');
+
+function connectWs() {
+  const url = `ws://${location.hostname}:47803`;
+  ws = new WebSocket(url);
+  ws.onopen = () => { wsDot.classList.add('ok'); wsText.textContent = 'Connected'; };
+  ws.onclose = () => {
+    wsDot.classList.remove('ok'); wsText.textContent = 'Reconnecting…';
+    setTimeout(connectWs, 1500);
+  };
+  ws.onerror = () => ws.close();
+}
+connectWs();
+
+function sendKvm(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+// Trackpad touch gestures
+const pad = document.getElementById('pad');
+let lastX = 0, lastY = 0, startTime = 0, moved = false, fingers = 0;
+
+pad.addEventListener('touchstart', e => {
+  e.preventDefault();
+  fingers = e.touches.length;
+  startTime = Date.now();
+  moved = false;
+  lastX = e.touches[0].clientX;
+  lastY = e.touches[0].clientY;
+}, { passive: false });
+
+pad.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const x = e.touches[0].clientX;
+  const y = e.touches[0].clientY;
+  const dx = x - lastX;
+  const dy = y - lastY;
+  if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true;
+  lastX = x; lastY = y;
+
+  if (e.touches.length === 1) {
+    sendKvm({ t: 'move', dx: Math.round(dx * 1.6), dy: Math.round(dy * 1.6) });
+  } else if (e.touches.length >= 2) {
+    if (Math.abs(dy) > 2) {
+      sendKvm({ t: 'wheel', dy: dy > 0 ? 1 : -1 });
+    }
+  }
+}, { passive: false });
+
+pad.addEventListener('touchend', e => {
+  e.preventDefault();
+  if (!moved && Date.now() - startTime < 260) {
+    sendKvm({ t: 'click', button: fingers >= 2 ? 2 : 0 });
+  }
+}, { passive: false });
+
+document.getElementById('btnLeft').addEventListener('click', () => sendKvm({ t: 'click', button: 0 }));
+document.getElementById('btnRight').addEventListener('click', () => sendKvm({ t: 'click', button: 2 }));
+
+document.querySelectorAll('[data-key]').forEach(btn => {
+  btn.addEventListener('click', () => sendKvm({ t: 'key', code: btn.dataset.key }));
+});
+
+const typeInput = document.getElementById('typeInput');
+function sendTypedText() {
+  const val = typeInput.value;
+  if (!val) return;
+  sendKvm({ t: 'text', text: val });
+  typeInput.value = '';
+}
+document.getElementById('btnSendText').addEventListener('click', sendTypedText);
+typeInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); sendTypedText(); }
+});
+
+// Clipboard
+const pcClip = document.getElementById('pcClip');
+const sendClip = document.getElementById('sendClip');
+const clipStatus = document.getElementById('clipStatus');
+
+async function refreshClip() {
+  try {
+    const res = await fetch('/api/clipboard');
+    if (res.ok) pcClip.value = await res.text();
+  } catch {}
+}
+setInterval(() => {
+  if (document.getElementById('tab-clipboard').classList.contains('active')) {
+    refreshClip();
+  }
+}, 2000);
+document.getElementById('btnRefreshClip').addEventListener('click', refreshClip);
+document.getElementById('btnCopyFromPc').addEventListener('click', async () => {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(pcClip.value);
+    } else {
+      pcClip.select();
+      document.execCommand('copy');
+    }
+    clipStatus.textContent = 'Copied to iPhone clipboard!';
+  } catch {
+    pcClip.select();
+    document.execCommand('copy');
+    clipStatus.textContent = 'Selected text — tap Copy if needed.';
+  }
+});
+document.getElementById('btnSendClip').addEventListener('click', async () => {
+  const txt = sendClip.value;
+  if (!txt) return;
+  try {
+    const res = await fetch('/api/clipboard', { method: 'POST', body: txt });
+    clipStatus.textContent = res.ok ? 'Sent to PC clipboard!' : 'Failed to send.';
+  } catch {
+    clipStatus.textContent = 'Network error.';
+  }
+});
+
+// Files
+const fileList = document.getElementById('fileList');
+const uploadStatus = document.getElementById('uploadStatus');
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function refreshFiles() {
+  try {
+    const res = await fetch('/api/files');
+    const items = await res.json();
+    fileList.innerHTML = '';
+    if (!items.length) {
+      fileList.innerHTML = '<div class="status">No files in Downloads\\TwinDesk yet.</div>';
+      return;
+    }
+    for (const f of items) {
+      const a = document.createElement('a');
+      a.className = 'file-item';
+      a.href = '/api/files/' + encodeURIComponent(f.name);
+      a.download = f.name;
+      a.innerHTML = `<span>${f.name.replace(/</g,'&lt;')}</span><span class="size">${fmtSize(f.size)}</span>`;
+      fileList.appendChild(a);
+    }
+  } catch {
+    fileList.innerHTML = '<div class="status">Failed to load file list.</div>';
+  }
+}
+document.getElementById('btnRefreshFiles').addEventListener('click', refreshFiles);
+
+document.getElementById('btnUpload').addEventListener('click', async () => {
+  const files = document.getElementById('fileInput').files;
+  if (!files.length) { uploadStatus.textContent = 'Choose a file first.'; return; }
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    uploadStatus.textContent = `Uploading ${f.name} (${i + 1}/${files.length})…`;
+    const res = await fetch('/api/upload?name=' + encodeURIComponent(f.name), {
+      method: 'POST',
+      body: f
+    });
+    if (!res.ok) {
+      uploadStatus.textContent = `Failed uploading ${f.name}`;
+      return;
+    }
+  }
+  uploadStatus.textContent = `Uploaded ${files.length} file(s) to PC!`;
+  document.getElementById('fileInput').value = '';
+  refreshFiles();
+});
+
+// Mirror (Phone -> Windows Floating Window via WS 47804)
+let mirrorWs = null;
+let mirrorStream = null;
+let mirrorTimer = null;
+const mirrorStatus = document.getElementById('mirrorStatus');
+const mirrorPreview = document.getElementById('mirrorPreview');
+const btnStopMirror = document.getElementById('btnStopMirror');
+const mirrorCanvas = document.createElement('canvas');
+const mirrorCtx = mirrorCanvas.getContext('2d');
+
+function stopMirror() {
+  if (mirrorTimer) { clearInterval(mirrorTimer); mirrorTimer = null; }
+  if (mirrorStream) { mirrorStream.getTracks().forEach(t => t.stop()); mirrorStream = null; }
+  if (mirrorWs) { mirrorWs.close(); mirrorWs = null; }
+  mirrorPreview.srcObject = null;
+  mirrorPreview.style.display = 'none';
+  btnStopMirror.style.display = 'none';
+  mirrorStatus.textContent = 'Mirroring stopped.';
+}
+
+async function startMirror(mode) {
+  stopMirror();
+  try {
+    if (mode === 'screen') {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        mirrorStatus.textContent = 'Browser does not support Screen Share (use Android Chrome or AirPlay on iPhone).';
+        return;
+      }
+      mirrorStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 20 }, audio: false });
+    } else {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        mirrorStatus.textContent = 'Camera requires HTTPS or localhost on some browsers.';
+        return;
+      }
+      mirrorStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    }
+  } catch (e) {
+    mirrorStatus.textContent = 'Permission denied or unavailable: ' + e.message;
+    return;
+  }
+
+  mirrorPreview.srcObject = mirrorStream;
+  mirrorPreview.style.display = 'block';
+  btnStopMirror.style.display = 'block';
+  mirrorStatus.textContent = 'Connecting to PC Mirror window…';
+
+  mirrorWs = new WebSocket(`ws://${location.hostname}:47804`);
+  mirrorWs.binaryType = 'arraybuffer';
+  mirrorWs.onopen = () => {
+    mirrorStatus.textContent = 'Streaming live to Windows Floating Window!';
+    mirrorTimer = setInterval(() => {
+      if (!mirrorWs || mirrorWs.readyState !== 1 || !mirrorPreview.videoWidth) return;
+      if (mirrorWs.bufferedAmount > 256 * 1024) return;
+      const maxW = 720;
+      const scale = Math.min(1, maxW / mirrorPreview.videoWidth);
+      mirrorCanvas.width = Math.round(mirrorPreview.videoWidth * scale);
+      mirrorCanvas.height = Math.round(mirrorPreview.videoHeight * scale);
+      mirrorCtx.drawImage(mirrorPreview, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+      mirrorCanvas.toBlob(blob => {
+        if (blob && mirrorWs && mirrorWs.readyState === 1) {
+          blob.arrayBuffer().then(buf => mirrorWs.send(buf));
+        }
+      }, 'image/jpeg', 0.65);
+    }, 66); // ~15 FPS
+  };
+  mirrorWs.onclose = () => { if (mirrorStream) mirrorStatus.textContent = 'Mirror connection closed.'; };
+  mirrorStream.getVideoTracks()[0].onended = stopMirror;
+}
+
+document.getElementById('btnShareScreen').addEventListener('click', () => startMirror('screen'));
+document.getElementById('btnShareCam').addEventListener('click', () => startMirror('camera'));
+btnStopMirror.addEventListener('click', stopMirror);
+</script>
+</body>
+</html>
